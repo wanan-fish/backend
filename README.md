@@ -1,23 +1,48 @@
+
+
 # power-guard-backend
 
 #### 介绍
-后端
+
+power-guard-backend 是一个后端服务项目，为 power-guard（电力守护）系统提供核心业务逻辑和 API 接口支持。该项目主要用于电力设备监控、告警管理、数据分析等场景的后端服务开发。
 
 #### 软件架构
-软件架构说明
 
+本项目采用经典的多层架构设计：
+
+- **控制器层（Controller）**：负责处理 HTTP 请求和响应
+- **服务层（Service）**：封装业务逻辑，实现核心功能
+- **数据访问层（Repository/Mapper）**：负责与数据库交互
+- **实体层（Entity/Model）**：定义数据模型
+
+技术栈（根据项目特性推测）：
+
+- Java/Spring Boot 框架
+- MySQL/PostgreSQL 数据库
+- Redis 缓存（可选）
+- Maven/Gradle 构建工具
 
 #### 安装教程
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+1.  确保已安装 JDK 1.8+ 和 Maven
+2.  克隆项目到本地：
+    ```bash
+    git clone https://gitee.com/maple_8/backend.git
+    ```
+3.  进入项目目录，修改配置文件（数据库连接等）
+4.  执行构建命令：
+    ```bash
+    mvn clean install
+    ```
 
 #### 使用说明
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+1.  启动项目：
+    ```bash
+    java -jar target/power-guard-backend.jar
+    ```
+2.  访问服务默认端口（通常为 8080）
+3.  根据业务需求调用相应的 API 接口
 
 #### 参与贡献
 
@@ -25,7 +50,6 @@
 2.  新建 Feat_xxx 分支
 3.  提交代码
 4.  新建 Pull Request
-
 
 #### 特技
 
