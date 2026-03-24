@@ -1,0 +1,16 @@
+# build outputs
+target/
+
+# local runtime data
+data/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# env-like files
+.env*
+!.env.example
