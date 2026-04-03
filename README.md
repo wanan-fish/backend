@@ -19,6 +19,39 @@
 2.  xxxx
 3.  xxxx
 
+#### 数据库说明
+
+1.  后端默认使用 MySQL（`spring.profiles.active=mysql`）。
+2.  MySQL 连接配置见 `src/main/resources/application-mysql.yml`。
+3.  支持通过环境变量覆盖数据源：`MYSQL_URL`、`MYSQL_USER`、`MYSQL_PASSWORD`。
+4.  如需临时切回 H2，请显式指定 `dev` profile 启动。
+
+#### 本地联调注意事项
+
+1.  前端开发端口默认是 `3000`（见 frontend/vite.config.ts），后端需要将 `http://localhost:3000` 和 `http://127.0.0.1:3000` 加入 CORS 白名单。
+2.  若前端改为 `5173`，也需要对应加入后端 CORS 白名单。
+3.  若出现 `PUT /api/permission/* 403`，优先检查后端 SecurityConfig 的 allowedOrigins 是否包含当前前端端口。
+
+#### 2026-03-25 接口补全
+
+1.  新增接口：`GET /api/publisher/list`（出版社列表）。
+2.  新增接口：`GET /api/admin/users`、`GET /api/admin/logs`（用户管理与操作日志）。
+3.  新增接口：`GET /api/inventory/flows`（库存流水）。
+4.  新增接口：`GET /api/system/settings`、`PUT /api/system/settings`（系统参数查询与保存）。
+5.  上述新接口已接入会话鉴权拦截链，遵循现有路由鉴权流程。
+
+#### 2026-03-25 演示数据策略调整
+
+1.  `ConsoleDataService` 不再注入出版社/操作日志/库存流水示例数据，默认初始化为空列表。
+2.  若 MySQL 中已存在历史示例数据，可执行：
+	`UPDATE permission_kv SET biz_value='[]' WHERE biz_key IN ('console.publishers','console.inventoryFlows','console.operationLogs');`
+3.  保留系统参数 `console.systemSettings` 作为配置项，不属于演示业务数据。
+
+#### MySQL 启动排障
+
+1.  若启动报 `Unknown database 'demo1001'`，请先在 MySQL 中创建库：`CREATE DATABASE demo1001;`。
+2.  若启动报 `Data too long for column 'biz_value'`，请确认 `permission_kv.biz_value` 为 `LONGTEXT`。
+
 #### 参与贡献
 
 1.  Fork 本仓库

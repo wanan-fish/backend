@@ -20,7 +20,7 @@ public class PermissionKvEntity {
     private String bizKey;
 
     @Lob
-    @Column(name = "biz_value", nullable = false)
+    @Column(name = "biz_value", nullable = false, columnDefinition = "LONGTEXT")
     private String bizValue;
 
     public Long getId() {

@@ -1,6 +1,8 @@
 package com.demo.backend.config;
 
 import com.demo.backend.common.ApiResponse;
+import com.demo.backend.common.ForbiddenException;
+import com.demo.backend.common.UnauthorizedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -20,6 +22,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ApiResponse<Void> handleIllegalArgumentException(IllegalArgumentException ex) {
         return ApiResponse.failure("1002", ex.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ApiResponse<Void> handleUnauthorizedException(UnauthorizedException ex) {
+        return ApiResponse.failure("0401", ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ApiResponse<Void> handleForbiddenException(ForbiddenException ex) {
+        return ApiResponse.failure("0403", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

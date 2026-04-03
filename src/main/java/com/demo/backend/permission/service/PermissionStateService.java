@@ -13,11 +13,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 public class PermissionStateService {
@@ -25,6 +29,7 @@ public class PermissionStateService {
     private static final String KEY_ROLES = "roles";
     private static final String KEY_CURRENT_ROLE = "currentRoleId";
     private static final String KEY_CUSTOM_PAGES = "customPages";
+    private static final String SESSION_CURRENT_ROLE = "CURRENT_ROLE_ID";
 
     private final PermissionKvRepository kvRepository;
     private final ObjectMapper objectMapper;
@@ -104,7 +109,8 @@ public class PermissionStateService {
     }
 
     public synchronized PermissionSnapshotDto snapshot() {
-        return new PermissionSnapshotDto(loadRoles(), loadCurrentRoleId(), loadCustomPages());
+        List<RoleConfigDto> roles = loadRoles();
+        return new PermissionSnapshotDto(roles, resolveCurrentRoleId(roles), loadCustomPages());
     }
 
     public synchronized List<RoleConfigDto> listRoles() {
@@ -148,6 +154,11 @@ public class PermissionStateService {
         String currentRoleId = loadCurrentRoleId();
         if (Objects.equals(currentRoleId, roleId) && !roles.isEmpty()) {
             saveCurrentRoleId(roles.get(0).id());
+        }
+
+        String sessionRoleId = readSessionCurrentRoleId();
+        if (Objects.equals(sessionRoleId, roleId) && !roles.isEmpty()) {
+            setSessionCurrentRoleId(roles.get(0).id());
         }
     }
 
@@ -279,10 +290,17 @@ public class PermissionStateService {
     public synchronized void updateRoles(List<RoleConfigDto> nextRoles) {
         saveRoles(nextRoles);
         List<RoleConfigDto> roles = loadRoles();
+
         String currentRoleId = loadCurrentRoleId();
         boolean roleExists = roles.stream().anyMatch(role -> role.id().equals(currentRoleId));
         if (!roleExists && !roles.isEmpty()) {
             saveCurrentRoleId(roles.get(0).id());
+        }
+
+        String sessionRoleId = readSessionCurrentRoleId();
+        boolean sessionRoleExists = roles.stream().anyMatch(role -> role.id().equals(sessionRoleId));
+        if (!sessionRoleExists && !roles.isEmpty()) {
+            setSessionCurrentRoleId(roles.get(0).id());
         }
     }
 
@@ -290,12 +308,75 @@ public class PermissionStateService {
         List<RoleConfigDto> roles = loadRoles();
         boolean roleExists = roles.stream().anyMatch(role -> role.id().equals(nextCurrentRoleId));
         if (roleExists) {
-            saveCurrentRoleId(nextCurrentRoleId);
+            if (!setSessionCurrentRoleId(nextCurrentRoleId)) {
+                saveCurrentRoleId(nextCurrentRoleId);
+            }
         }
     }
 
     public synchronized void updateCustomPages(List<CustomPageConfigDto> nextCustomPages) {
         saveCustomPages(nextCustomPages);
+    }
+
+    public synchronized boolean hasOperationPermission(String operationCode) {
+        if (operationCode == null || operationCode.isBlank()) {
+            return true;
+        }
+
+        List<RoleConfigDto> roles = loadRoles();
+        String currentRoleId = resolveCurrentRoleId(roles);
+        return roles.stream()
+                .filter(role -> role.id().equals(currentRoleId))
+                .findFirst()
+                .map(role -> role.operationPermissions() != null && role.operationPermissions().contains(operationCode))
+                .orElse(false);
+    }
+
+    private String resolveCurrentRoleId(List<RoleConfigDto> roles) {
+        String sessionRoleId = readSessionCurrentRoleId();
+        if (sessionRoleId != null && roles.stream().anyMatch(role -> role.id().equals(sessionRoleId))) {
+            return sessionRoleId;
+        }
+
+        String persistedRoleId = loadCurrentRoleId();
+        if (roles.stream().anyMatch(role -> role.id().equals(persistedRoleId))) {
+            return persistedRoleId;
+        }
+
+        if (!roles.isEmpty()) {
+            return roles.get(0).id();
+        }
+        return "admin";
+    }
+
+    private String readSessionCurrentRoleId() {
+        HttpSession session = getCurrentSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object value = session.getAttribute(SESSION_CURRENT_ROLE);
+        if (value instanceof String roleId && !roleId.isBlank()) {
+            return roleId;
+        }
+        return null;
+    }
+
+    private boolean setSessionCurrentRoleId(String roleId) {
+        HttpSession session = getCurrentSession(true);
+        if (session == null) {
+            return false;
+        }
+        session.setAttribute(SESSION_CURRENT_ROLE, roleId);
+        return true;
+    }
+
+    private HttpSession getCurrentSession(boolean createIfAbsent) {
+        var requestAttributes = RequestContextHolder.getRequestAttributes();
+        if (!(requestAttributes instanceof ServletRequestAttributes servletAttributes)) {
+            return null;
+        }
+        HttpServletRequest request = servletAttributes.getRequest();
+        return request == null ? null : request.getSession(createIfAbsent);
     }
 
     private int findRoleIndex(List<RoleConfigDto> roles, String roleId) {
