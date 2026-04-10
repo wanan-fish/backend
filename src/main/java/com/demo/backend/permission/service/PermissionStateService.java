@@ -1,5 +1,7 @@
 package com.demo.backend.permission.service;
 
+import com.demo.backend.auth.persistence.UserAccountEntity;
+import com.demo.backend.auth.repository.UserAccountRepository;
 import com.demo.backend.permission.dto.CreateCustomPageRequest;
 import com.demo.backend.permission.dto.CreateRoleRequest;
 import com.demo.backend.permission.dto.CustomPageConfigDto;
@@ -27,15 +29,22 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class PermissionStateService {
 
     private static final String KEY_ROLES = "roles";
-    private static final String KEY_CURRENT_ROLE = "currentRoleId";
+    private static final String DEFAULT_ROLE_ID = "admin";
     private static final String KEY_CUSTOM_PAGES = "customPages";
     private static final String SESSION_CURRENT_ROLE = "CURRENT_ROLE_ID";
+    private static final String SESSION_AUTH_USER_ID = "AUTH_USER_ID";
 
     private final PermissionKvRepository kvRepository;
+    private final UserAccountRepository userAccountRepository;
     private final ObjectMapper objectMapper;
 
-    public PermissionStateService(PermissionKvRepository kvRepository, ObjectMapper objectMapper) {
+    public PermissionStateService(
+            PermissionKvRepository kvRepository,
+            UserAccountRepository userAccountRepository,
+            ObjectMapper objectMapper
+    ) {
         this.kvRepository = kvRepository;
+        this.userAccountRepository = userAccountRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -69,7 +78,6 @@ public class PermissionStateService {
                         ),
                         List.of(
                                 "图书新增",
-                                "图书编辑",
                                 "图书删除",
                                 "读者新增",
                                 "读者编辑",
@@ -104,7 +112,6 @@ public class PermissionStateService {
         );
 
         saveRoles(defaultRoles);
-        saveCurrentRoleId("admin");
         saveCustomPages(new ArrayList<>());
     }
 
@@ -150,11 +157,6 @@ public class PermissionStateService {
 
         roles.removeIf(item -> item.id().equals(roleId));
         saveRoles(roles);
-
-        String currentRoleId = loadCurrentRoleId();
-        if (Objects.equals(currentRoleId, roleId) && !roles.isEmpty()) {
-            saveCurrentRoleId(roles.get(0).id());
-        }
 
         String sessionRoleId = readSessionCurrentRoleId();
         if (Objects.equals(sessionRoleId, roleId) && !roles.isEmpty()) {
@@ -291,12 +293,6 @@ public class PermissionStateService {
         saveRoles(nextRoles);
         List<RoleConfigDto> roles = loadRoles();
 
-        String currentRoleId = loadCurrentRoleId();
-        boolean roleExists = roles.stream().anyMatch(role -> role.id().equals(currentRoleId));
-        if (!roleExists && !roles.isEmpty()) {
-            saveCurrentRoleId(roles.get(0).id());
-        }
-
         String sessionRoleId = readSessionCurrentRoleId();
         boolean sessionRoleExists = roles.stream().anyMatch(role -> role.id().equals(sessionRoleId));
         if (!sessionRoleExists && !roles.isEmpty()) {
@@ -308,9 +304,7 @@ public class PermissionStateService {
         List<RoleConfigDto> roles = loadRoles();
         boolean roleExists = roles.stream().anyMatch(role -> role.id().equals(nextCurrentRoleId));
         if (roleExists) {
-            if (!setSessionCurrentRoleId(nextCurrentRoleId)) {
-                saveCurrentRoleId(nextCurrentRoleId);
-            }
+            setSessionCurrentRoleId(nextCurrentRoleId);
         }
     }
 
@@ -328,25 +322,53 @@ public class PermissionStateService {
         return roles.stream()
                 .filter(role -> role.id().equals(currentRoleId))
                 .findFirst()
-                .map(role -> role.operationPermissions() != null && role.operationPermissions().contains(operationCode))
+                .map(role -> {
+                    if ("admin".equals(role.id())) {
+                        return true;
+                    }
+                    return role.operationPermissions() != null && role.operationPermissions().contains(operationCode);
+                })
                 .orElse(false);
     }
 
     private String resolveCurrentRoleId(List<RoleConfigDto> roles) {
+        String userPrimaryRoleId = resolveCurrentUserPrimaryRoleId();
+        if (userPrimaryRoleId != null && roles.stream().anyMatch(role -> role.id().equals(userPrimaryRoleId))) {
+            return userPrimaryRoleId;
+        }
+
         String sessionRoleId = readSessionCurrentRoleId();
         if (sessionRoleId != null && roles.stream().anyMatch(role -> role.id().equals(sessionRoleId))) {
             return sessionRoleId;
         }
 
-        String persistedRoleId = loadCurrentRoleId();
-        if (roles.stream().anyMatch(role -> role.id().equals(persistedRoleId))) {
-            return persistedRoleId;
-        }
-
         if (!roles.isEmpty()) {
             return roles.get(0).id();
         }
-        return "admin";
+        return DEFAULT_ROLE_ID;
+    }
+
+    private String resolveCurrentUserPrimaryRoleId() {
+        Long userId = readSessionUserId();
+        if (userId == null) {
+            return null;
+        }
+        return userAccountRepository.findById(userId)
+                .map(UserAccountEntity::getRoleId)
+                .filter(roleId -> roleId != null && !roleId.isBlank())
+                .orElse(DEFAULT_ROLE_ID);
+    }
+
+    private Long readSessionUserId() {
+        HttpSession session = getCurrentSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object value = session.getAttribute(SESSION_AUTH_USER_ID);
+        if (value instanceof Long userId) {
+            return userId;
+        }
+        return null;
     }
 
     private String readSessionCurrentRoleId() {
@@ -455,10 +477,6 @@ public class PermissionStateService {
         return readJson(KEY_ROLES, type, new ArrayList<>());
     }
 
-    private String loadCurrentRoleId() {
-        return readText(KEY_CURRENT_ROLE, "admin");
-    }
-
     private List<CustomPageConfigDto> loadCustomPages() {
         JavaType type = objectMapper.getTypeFactory().constructCollectionType(List.class, CustomPageConfigDto.class);
         return readJson(KEY_CUSTOM_PAGES, type, new ArrayList<>());
@@ -466,10 +484,6 @@ public class PermissionStateService {
 
     private void saveRoles(List<RoleConfigDto> roles) {
         writeJson(KEY_ROLES, roles);
-    }
-
-    private void saveCurrentRoleId(String currentRoleId) {
-        writeText(KEY_CURRENT_ROLE, currentRoleId);
     }
 
     private void saveCustomPages(List<CustomPageConfigDto> pages) {

@@ -26,6 +26,9 @@ public class UserAccountEntity {
     @Column(nullable = false, unique = true, length = 128)
     private String email;
 
+    @Column(name = "role_id", length = 64)
+    private String roleId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -33,6 +36,9 @@ public class UserAccountEntity {
     void onCreate() {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
+        }
+        if (roleId == null || roleId.isBlank()) {
+            roleId = "admin";
         }
     }
 
@@ -66,6 +72,14 @@ public class UserAccountEntity {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getRoleId() {
+        return roleId;
+    }
+
+    public void setRoleId(String roleId) {
+        this.roleId = roleId;
     }
 
     public LocalDateTime getCreatedAt() {

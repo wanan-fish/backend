@@ -38,6 +38,7 @@ public class AuthService {
         entity.setUsername(request.username().trim());
         entity.setPasswordHash(passwordHashService.hash(request.password()));
         entity.setEmail(request.email().trim());
+        entity.setRoleId("admin");
         UserAccountEntity saved = userAccountRepository.save(entity);
 
         session.setAttribute(SESSION_USER_ID, saved.getId());
@@ -78,6 +79,10 @@ public class AuthService {
     }
 
     private AuthUserDto toUser(UserAccountEntity entity) {
-        return new AuthUserDto(entity.getId(), entity.getUsername(), entity.getEmail());
+        String roleId = entity.getRoleId();
+        if (roleId == null || roleId.isBlank()) {
+            roleId = "admin";
+        }
+        return new AuthUserDto(entity.getId(), entity.getUsername(), entity.getEmail(), roleId);
     }
 }

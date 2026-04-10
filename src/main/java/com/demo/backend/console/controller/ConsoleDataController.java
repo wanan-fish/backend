@@ -2,16 +2,22 @@ package com.demo.backend.console.controller;
 
 import com.demo.backend.common.ApiResponse;
 import com.demo.backend.console.dto.AdminUserDto;
+import com.demo.backend.console.dto.CreateAdminUserRequest;
 import com.demo.backend.console.dto.InventoryFlowDto;
 import com.demo.backend.console.dto.OperationLogDto;
 import com.demo.backend.console.dto.PublisherDto;
 import com.demo.backend.console.dto.SystemSettingsDto;
+import com.demo.backend.console.dto.UpdateAdminUserRequest;
+import com.demo.backend.console.dto.UpdateAdminUserPasswordRequest;
 import com.demo.backend.console.dto.UpdateSystemSettingsRequest;
 import com.demo.backend.console.service.ConsoleDataService;
 import com.demo.backend.security.RequireOperation;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,6 +47,43 @@ public class ConsoleDataController {
             @RequestParam(value = "role", required = false) String role
     ) {
         return ApiResponse.success(consoleDataService.listUsers(keyword, role));
+    }
+
+    @PostMapping("/admin/users")
+    @RequireOperation("用户管理")
+    public ApiResponse<AdminUserDto> createUser(@Valid @RequestBody CreateAdminUserRequest request) {
+        return ApiResponse.success(consoleDataService.createUser(request));
+    }
+
+    @PutMapping("/admin/users/{id}")
+    @RequireOperation("用户管理")
+    public ApiResponse<AdminUserDto> updateUser(
+            @PathVariable("id") Long id,
+            HttpSession session,
+            @Valid @RequestBody UpdateAdminUserRequest request
+    ) {
+        Long currentUserId = extractCurrentUserId(session);
+        return ApiResponse.success(consoleDataService.updateUser(id, currentUserId, request));
+    }
+
+    @PutMapping("/admin/users/{id}/password")
+    @RequireOperation("用户管理")
+    public ApiResponse<Boolean> resetUserPassword(
+            @PathVariable("id") Long id,
+            HttpSession session,
+            @Valid @RequestBody UpdateAdminUserPasswordRequest request
+    ) {
+        Long currentUserId = extractCurrentUserId(session);
+        consoleDataService.updateUserPassword(id, currentUserId, request);
+        return ApiResponse.success(true);
+    }
+
+    private Long extractCurrentUserId(HttpSession session) {
+        Object value = session.getAttribute("AUTH_USER_ID");
+        if (value instanceof Long userId) {
+            return userId;
+        }
+        return null;
     }
 
     @GetMapping("/admin/logs")

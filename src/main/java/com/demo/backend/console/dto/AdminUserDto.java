@@ -4,7 +4,7 @@ public record AdminUserDto(
         Long id,
         String username,
         String name,
-        String phone,
+        String email,
         String role,
         String status,
         String loginAt

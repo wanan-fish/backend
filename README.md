@@ -47,6 +47,27 @@
 	`UPDATE permission_kv SET biz_value='[]' WHERE biz_key IN ('console.publishers','console.inventoryFlows','console.operationLogs');`
 3.  保留系统参数 `console.systemSettings` 作为配置项，不属于演示业务数据。
 
+#### 2026-04-08 角色与权限快照修复
+
+1.  `sys_user` 新增 `role_id` 字段（JPA `ddl-auto=update` 自动补齐），用于存储账号主角色，默认值为 `admin`。
+2.  `POST /api/auth/login`、`POST /api/auth/register`、`GET /api/auth/me` 返回的用户信息已包含 `roleId`。
+3.  `GET /api/permission/snapshot` 的 `currentRoleId` 改为优先取当前登录用户的 `role_id`，不再依赖全局持久化角色。
+4.  `PUT /api/permission/current-role` 仅保留会话内临时语义，不再落库为全局角色状态。
+
+#### 2026-04-08 用户管理字段与编辑能力修复
+
+1.  `GET /api/admin/users` 用户列表字段改为返回 `email`，不再返回虚拟手机号。
+2.  新增接口 `POST /api/admin/users`，支持创建用户（用户名、邮箱、初始密码、角色 `roleId`）。
+3.  新增接口 `PUT /api/admin/users/{id}`，支持更新用户名、邮箱、角色（`roleId`）。
+4.  新增接口 `PUT /api/admin/users/{id}/password`，支持重置用户密码。
+5.  `POST /api/admin/users`、`PUT /api/admin/users/{id}`、`PUT /api/admin/users/{id}/password` 均受 `@RequireOperation("用户管理")` 保护，仅具备该操作权限的角色可编辑用户信息。
+6.  安全策略补充：若目标账号为超级管理员（`roleId=admin`），仅允许该账号本人执行编辑与重置密码，其他账号请求将返回 `0403`。
+
+#### 联调差异说明
+
+1.  前端预览模式是纯只读，不应触发任何角色权限持久化接口。
+2.  若发现角色显示不一致，优先核对 `sys_user.role_id` 与 `/api/auth/me` 中 `roleId` 是否一致。
+
 #### MySQL 启动排障
 
 1.  若启动报 `Unknown database 'demo1001'`，请先在 MySQL 中创建库：`CREATE DATABASE demo1001;`。

@@ -2,11 +2,16 @@ package com.demo.backend.console.service;
 
 import com.demo.backend.auth.persistence.UserAccountEntity;
 import com.demo.backend.auth.repository.UserAccountRepository;
+import com.demo.backend.auth.service.PasswordHashService;
+import com.demo.backend.common.ForbiddenException;
 import com.demo.backend.console.dto.AdminUserDto;
+import com.demo.backend.console.dto.CreateAdminUserRequest;
 import com.demo.backend.console.dto.InventoryFlowDto;
 import com.demo.backend.console.dto.OperationLogDto;
 import com.demo.backend.console.dto.PublisherDto;
 import com.demo.backend.console.dto.SystemSettingsDto;
+import com.demo.backend.console.dto.UpdateAdminUserRequest;
+import com.demo.backend.console.dto.UpdateAdminUserPasswordRequest;
 import com.demo.backend.console.dto.UpdateSystemSettingsRequest;
 import com.demo.backend.permission.persistence.PermissionKvEntity;
 import com.demo.backend.permission.repository.PermissionKvRepository;
@@ -32,15 +37,18 @@ public class ConsoleDataService {
     private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final UserAccountRepository userAccountRepository;
+    private final PasswordHashService passwordHashService;
     private final PermissionKvRepository permissionKvRepository;
     private final ObjectMapper objectMapper;
 
     public ConsoleDataService(
             UserAccountRepository userAccountRepository,
+            PasswordHashService passwordHashService,
             PermissionKvRepository permissionKvRepository,
             ObjectMapper objectMapper
     ) {
         this.userAccountRepository = userAccountRepository;
+        this.passwordHashService = passwordHashService;
         this.permissionKvRepository = permissionKvRepository;
         this.objectMapper = objectMapper;
     }
@@ -75,10 +83,75 @@ public class ConsoleDataService {
                         return true;
                     }
                     return containsIgnoreCase(user.username(), normalizedKeyword)
-                            || containsIgnoreCase(user.phone(), normalizedKeyword);
+                            || containsIgnoreCase(user.email(), normalizedKeyword);
                 })
                 .filter(user -> normalizedRole.isBlank() || normalizedRole.equals(user.role()))
                 .toList();
+    }
+
+    public AdminUserDto updateUser(Long id, Long currentUserId, UpdateAdminUserRequest request) {
+        UserAccountEntity entity = userAccountRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+
+        validateCanModifySuperAdmin(entity, currentUserId);
+
+        String username = request.username().trim();
+        String email = request.email().trim();
+        String roleId = normalizeRoleId(request.roleId());
+
+        if (userAccountRepository.existsByUsernameAndIdNot(username, id)) {
+            throw new IllegalArgumentException("用户名已存在");
+        }
+        if (userAccountRepository.existsByEmailAndIdNot(email, id)) {
+            throw new IllegalArgumentException("邮箱已存在");
+        }
+
+        entity.setUsername(username);
+        entity.setEmail(email);
+        entity.setRoleId(roleId);
+
+        UserAccountEntity saved = userAccountRepository.save(entity);
+        return mapUser(saved);
+    }
+
+    public AdminUserDto createUser(CreateAdminUserRequest request) {
+        String username = request.username().trim();
+        String email = request.email().trim();
+        String roleId = normalizeRoleId(request.roleId());
+
+        if (userAccountRepository.existsByUsername(username)) {
+            throw new IllegalArgumentException("用户名已存在");
+        }
+        if (userAccountRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("邮箱已存在");
+        }
+
+        UserAccountEntity entity = new UserAccountEntity();
+        entity.setUsername(username);
+        entity.setEmail(email);
+        entity.setRoleId(roleId);
+        entity.setPasswordHash(passwordHashService.hash(request.password()));
+
+        UserAccountEntity saved = userAccountRepository.save(entity);
+        return mapUser(saved);
+    }
+
+    public void updateUserPassword(Long id, Long currentUserId, UpdateAdminUserPasswordRequest request) {
+        UserAccountEntity entity = userAccountRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("用户不存在"));
+        validateCanModifySuperAdmin(entity, currentUserId);
+        entity.setPasswordHash(passwordHashService.hash(request.password()));
+        userAccountRepository.save(entity);
+    }
+
+    private void validateCanModifySuperAdmin(UserAccountEntity targetUser, Long currentUserId) {
+        String roleId = normalizeRoleId(targetUser.getRoleId());
+        if (!"admin".equals(roleId)) {
+            return;
+        }
+        if (currentUserId == null || !targetUser.getId().equals(currentUserId)) {
+            throw new ForbiddenException("超级管理员仅允许本人修改");
+        }
     }
 
     public List<PublisherDto> listPublishers(String keyword) {
@@ -132,16 +205,16 @@ public class ConsoleDataService {
 
     private AdminUserDto mapUser(UserAccountEntity entity) {
         String username = entity.getUsername();
-        String role = "admin".equalsIgnoreCase(username) ? "超级管理员" : "图书管理员";
-        String name = "admin".equalsIgnoreCase(username) ? "系统管理员" : username;
-        String phone = buildPhoneFromUserId(entity.getId());
+        String roleId = normalizeRoleId(entity.getRoleId());
+        String role = resolveRoleName(roleId);
+        String name = username;
         String loginAt = formatDatetime(entity.getCreatedAt());
 
         return new AdminUserDto(
                 entity.getId(),
                 username,
                 name,
-                phone,
+            entity.getEmail(),
                 role,
                 "启用",
                 loginAt
@@ -167,6 +240,25 @@ public class ConsoleDataService {
         return value == null ? "" : value.trim();
     }
 
+    private String normalizeRoleId(String roleId) {
+        if (roleId == null) {
+            return "book";
+        }
+        String normalized = roleId.trim().toLowerCase(Locale.ROOT);
+        return switch (normalized) {
+            case "admin", "book", "audit" -> normalized;
+            default -> "book";
+        };
+    }
+
+    private String resolveRoleName(String roleId) {
+        return switch (roleId) {
+            case "admin" -> "超级管理员";
+            case "audit" -> "审计员";
+            default -> "图书管理员";
+        };
+    }
+
     private boolean containsIgnoreCase(String source, String keyword) {
         if (source == null || keyword == null) {
             return false;
@@ -177,11 +269,6 @@ public class ConsoleDataService {
     private String formatDatetime(LocalDateTime value) {
         LocalDateTime datetime = value == null ? LocalDateTime.now() : value;
         return datetime.format(DATETIME_FORMATTER);
-    }
-
-    private String buildPhoneFromUserId(Long userId) {
-        long safeId = userId == null ? 0L : userId;
-        return "139" + String.format("%08d", safeId % 100_000_000);
     }
 
     private <T> T readJson(String key, JavaType type, T fallback) {
