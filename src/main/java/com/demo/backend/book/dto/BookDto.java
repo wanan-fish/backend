@@ -4,6 +4,8 @@ public record BookDto(
         Long id,
         String name,
         String isbn,
+        String coverUrl,
+        String intro,
         String author,
         String category,
         Integer totalStock,

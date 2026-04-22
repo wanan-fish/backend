@@ -11,3 +11,11 @@ spring:
     name: demo1001-backend
   profiles:
     active: mysql
+
+app:
+  ai:
+    zhipu:
+      enabled: ${ZHIPU_ENABLED:false}
+      api-key: ${ZHIPU_API_KEY:}
+      endpoint: ${ZHIPU_ENDPOINT:https://open.bigmodel.cn/api/paas/v4/chat/completions}
+      model: ${ZHIPU_MODEL:glm-4v-flash}

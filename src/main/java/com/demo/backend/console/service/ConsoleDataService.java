@@ -184,6 +184,31 @@ public class ConsoleDataService {
                 .toList();
     }
 
+    public synchronized void appendOperationLog(String operator, String module, String action, String ip) {
+        List<OperationLogDto> logs = new ArrayList<>(loadOperationLogs());
+        logs.add(new OperationLogDto(
+                normalizeOrDefault(operator, "系统"),
+                normalizeOrDefault(module, "图书管理"),
+                normalizeOrDefault(action, "操作"),
+                normalizeOrDefault(ip, "-"),
+                formatDatetime(LocalDateTime.now())
+        ));
+        writeJson(KEY_OPERATION_LOGS, logs);
+    }
+
+    public synchronized void appendInventoryFlow(String book, String type, Integer count, String operator) {
+        List<InventoryFlowDto> flows = new ArrayList<>(loadInventoryFlows());
+        flows.add(new InventoryFlowDto(
+                String.valueOf(System.currentTimeMillis()),
+                normalizeOrDefault(book, "-"),
+                normalizeOrDefault(type, "入库"),
+                count == null ? 0 : count,
+                normalizeOrDefault(operator, "系统"),
+                formatDatetime(LocalDateTime.now())
+        ));
+        writeJson(KEY_INVENTORY_FLOWS, flows);
+    }
+
     public SystemSettingsDto getSystemSettings() {
         return readJson(
                 KEY_SYSTEM_SETTINGS,
@@ -238,6 +263,11 @@ public class ConsoleDataService {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private String normalizeOrDefault(String value, String fallback) {
+        String normalized = normalize(value);
+        return normalized.isBlank() ? fallback : normalized;
     }
 
     private String normalizeRoleId(String roleId) {

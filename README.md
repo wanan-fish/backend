@@ -24,13 +24,25 @@
 1.  后端默认使用 MySQL（`spring.profiles.active=mysql`）。
 2.  MySQL 连接配置见 `src/main/resources/application-mysql.yml`。
 3.  支持通过环境变量覆盖数据源：`MYSQL_URL`、`MYSQL_USER`、`MYSQL_PASSWORD`。
-4.  如需临时切回 H2，请显式指定 `dev` profile 启动。
+4.  MySQL 模式启动时会自动检查并初始化管理员账号（仅当用户名不存在时创建一次）。
+5.  管理员初始化配置支持环境变量：`MYSQL_ADMIN_SEED_ENABLED`、`MYSQL_ADMIN_USERNAME`、`MYSQL_ADMIN_PASSWORD`、`MYSQL_ADMIN_EMAIL`、`MYSQL_ADMIN_ROLE_ID`。
+6.  如需临时切回 H2，请显式指定 `dev` profile 启动。
 
 #### 本地联调注意事项
 
 1.  前端开发端口默认是 `3000`（见 frontend/vite.config.ts），后端需要将 `http://localhost:3000` 和 `http://127.0.0.1:3000` 加入 CORS 白名单。
 2.  若前端改为 `5173`，也需要对应加入后端 CORS 白名单。
 3.  若出现 `PUT /api/permission/* 403`，优先检查后端 SecurityConfig 的 allowedOrigins 是否包含当前前端端口。
+
+#### AI 图书识别（智谱）
+
+1.  新增接口：`POST /api/book/ai-recognize`，用于在“新增图书”时识别封面/条码图并自动回填字段。
+2.  请求体示例：`{"imageUrl":"https://.../book.jpg","ocrTextHint":"可选OCR文本"}`。
+3.  新增接口：`POST /api/book/ai-recognize/file`，`multipart/form-data` 上传图书文件并识别，支持 `txt`、`pdf`、`doc`、`docx`。
+4.  `ai-recognize/file` 关键参数：`file`（必填）、`extractMode`（`pages|fields`）、`extractCount`（默认10）、`manualHint`（可选）、`coverImageUrl`（可选）。
+5.  返回字段：`name`、`isbn`、`author`、`category`，并默认填充 `totalStock=1`、`availableStock=1`、`status=上架`。
+6.  需要配置环境变量：`ZHIPU_ENABLED`、`ZHIPU_API_KEY`、`ZHIPU_ENDPOINT`、`ZHIPU_MODEL`。
+7.  不建议将密钥明文写入仓库配置，推荐仅通过环境变量注入。
 
 #### 2026-03-25 接口补全
 

@@ -5,7 +5,9 @@ import jakarta.validation.constraints.NotBlank;
 
 public record BookSaveRequest(
         @NotBlank(message = "书名不能为空") String name,
-        @NotBlank(message = "ISBN 不能为空") String isbn,
+        String isbn,
+        String coverUrl,
+        String intro,
         @NotBlank(message = "作者不能为空") String author,
         @NotBlank(message = "分类不能为空") String category,
         @Min(value = 0, message = "总库存不能小于 0") Integer totalStock,

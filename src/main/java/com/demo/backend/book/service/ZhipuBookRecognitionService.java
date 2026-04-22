@@ -13,6 +13,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -52,6 +53,29 @@ public class ZhipuBookRecognitionService {
         return parseResponse(content);
     }
 
+    public BookAiRecognizeData recognizeByDocument(String extractedText, String manualHint, String coverImageUrl) {
+        if (!enabled) {
+            throw new IllegalArgumentException("AI 图书识别未启用，请先配置 app.ai.zhipu.enabled=true");
+        }
+        if (apiKey.isBlank()) {
+            throw new IllegalStateException("缺少配置: app.ai.zhipu.api-key");
+        }
+        String imageUrl = coverImageUrl == null ? "" : coverImageUrl.trim();
+        String prompt = buildDocumentPrompt(extractedText, manualHint);
+        String content;
+        try {
+            content = callZhipu(prompt, imageUrl);
+        } catch (HttpClientErrorException ex) {
+            String body = ex.getResponseBodyAsString();
+            if (body != null && body.contains("\"code\":\"1210\"")) {
+                content = callZhipu(prompt, "");
+            } else {
+                throw ex;
+            }
+        }
+        return parseResponse(content);
+    }
+
     private String callZhipu(String prompt, String imageUrl) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -61,13 +85,16 @@ public class ZhipuBookRecognitionService {
         textItem.put("type", "text");
         textItem.put("text", prompt);
 
-        Map<String, Object> imageItem = new LinkedHashMap<>();
-        imageItem.put("type", "image_url");
-        imageItem.put("image_url", Map.of("url", imageUrl));
-
         Map<String, Object> userMessage = new LinkedHashMap<>();
         userMessage.put("role", "user");
-        userMessage.put("content", List.of(textItem, imageItem));
+        if (imageUrl == null || imageUrl.isBlank()) {
+            userMessage.put("content", List.of(textItem));
+        } else {
+            Map<String, Object> imageItem = new LinkedHashMap<>();
+            imageItem.put("type", "image_url");
+            imageItem.put("image_url", Map.of("url", imageUrl));
+            userMessage.put("content", List.of(textItem, imageItem));
+        }
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
@@ -101,6 +128,18 @@ public class ZhipuBookRecognitionService {
         if (request.ocrTextHint() != null && !request.ocrTextHint().trim().isEmpty()) {
             builder.append("以下是 OCR 提示文本，请结合判断: ").append(request.ocrTextHint().trim());
         }
+        return builder.toString();
+    }
+
+    private String buildDocumentPrompt(String extractedText, String manualHint) {
+        StringBuilder builder = new StringBuilder();
+        builder.append("你是图书信息识别助手。请根据提供的中文图书正文片段提取信息，并只输出 JSON。\\n");
+        builder.append("JSON 结构固定为: {\"name\":\"\",\"isbn\":\"\",\"author\":\"\",\"category\":\"\"}\\n");
+        builder.append("规则: 无法确认的字段返回空字符串；不要虚构 ISBN；保留中文，不要乱码。\\n");
+        if (manualHint != null && !manualHint.trim().isEmpty()) {
+            builder.append("补充提示: ").append(manualHint.trim()).append("\\n");
+        }
+        builder.append("正文片段如下: ").append(extractedText == null ? "" : extractedText);
         return builder.toString();
     }
 
